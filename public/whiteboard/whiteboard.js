@@ -12,7 +12,7 @@ export async function initWhiteboardPreview() {
       preview.textContent = content || 'Your team whiteboard is ready for ideas.';
     });
   } catch (error) {
-    preview.textContent = 'Shared whiteboard is unavailable. Start the Fall Cloud server to reconnect.';
+    preview.textContent = 'Shared whiteboard is unavailable. Start the PlanIt server to reconnect.';
     console.error(error);
   }
 }

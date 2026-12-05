@@ -1,6 +1,6 @@
-# Fall Cloud — AWS / EC2 edition
+# PlanIt — AWS / EC2 edition
 
-Fall Cloud is a multi-project team planner with accounts, tasks, calendar events, pipeline stages, a shared whiteboard, file uploads, and project members. This copy replaces Firebase and browser-only state with an Express server, MySQL, cookie sessions, and Socket.IO.
+PlanIt is a multi-project team planner with accounts, tasks, calendar events, pipeline stages, a shared whiteboard, file uploads, and project members. This copy replaces Firebase and browser-only state with an Express server, MySQL, cookie sessions, and Socket.IO.
 
 ## Local setup
 

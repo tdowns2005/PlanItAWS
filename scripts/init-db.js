@@ -6,4 +6,4 @@ const schema = await readFile(new URL('../schema.sql', import.meta.url), 'utf8')
 await connection.query(schema);
 const [columns] = await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='projects' AND COLUMN_NAME='project_type'");
 if (!columns.length) await connection.query("ALTER TABLE projects ADD COLUMN project_type ENUM('private','organizational','shared') NOT NULL DEFAULT 'private' AFTER description");
-await connection.end(); console.log('Fall Cloud MySQL schema is ready.');
+await connection.end(); console.log('PlanIt MySQL schema is ready.');

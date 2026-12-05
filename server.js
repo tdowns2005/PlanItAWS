@@ -70,5 +70,5 @@ export function createPlannerServer({ staticRoot = resolve(root, 'public') } = {
   if (staticRoot) { app.get('/whiteboard/', (_req, res) => res.sendFile(resolve(staticRoot, 'whiteboard', 'whiteboard.html'))); app.use(express.static(staticRoot)); }
   return { app, httpServer, io, pool };
 }
-export function startServer(port = Number(process.env.PORT) || 8080) { const server = createPlannerServer(); server.httpServer.listen(port, () => console.log(`Fall Cloud is available at http://localhost:${port}`)); return server; }
+export function startServer(port = Number(process.env.PORT) || 8080) { const server = createPlannerServer(); server.httpServer.listen(port, () => console.log(`PlanIt is available at http://localhost:${port}`)); return server; }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) startServer();

@@ -1,5 +1,5 @@
 [Unit]
-Description=Fall Cloud planner
+Description=PlanIt planner
 After=network.target mysql.service
 
 [Service]
