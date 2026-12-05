@@ -1,0 +1,14 @@
+[Unit]
+Description=Fall Cloud planner
+After=network.target mysql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/fall-cloud
+ExecStart=/usr/bin/node server.js
+Restart=always
+Environment=NODE_ENV=production
+User=fallcloud
+
+[Install]
+WantedBy=multi-user.target

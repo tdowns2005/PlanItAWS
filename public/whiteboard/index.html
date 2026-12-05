@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fall Cloud | Whiteboard</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="whiteboard.css">
+  <script type="module" src="../auth.js"></script>
+</head>
+<body data-page="whiteboard">
+  <header class="topbar"><div class="brand"><span class="brand-mark">F</span><span>Fall Cloud</span></div><div class="topbar-actions"><a class="button button-ghost" href="../dashboard/">← Dashboard</a><span id="save-status" class="save-status">Connecting…</span></div></header>
+  <main class="whiteboard-shell">
+    <div class="whiteboard-heading"><div><p class="eyebrow">Shared project space</p><h1>Whiteboard</h1><p class="muted">Capture ideas, decisions, and next steps together.</p></div><button id="clear-board" class="button button-ghost" type="button">Clear board</button></div>
+    <section class="board-card"><div class="board-toolbar" aria-label="Whiteboard tools"><button type="button" data-insert="• ">• Bullet</button><button type="button" data-insert="☐ ">☐ Checklist</button><button type="button" data-insert="# ">H Heading</button><span class="toolbar-divider"></span><button type="button" id="focus-board">Focus mode</button><span class="board-hint">Plain text · autosaves as you type</span></div><textarea id="whiteboard" spellcheck="true" placeholder="Start writing your team's ideas…\n\nTry using the toolbar for bullets, checklists, and headings."></textarea><footer class="board-footer"><span id="connection-status" class="connection-status">● Connecting to team board</span><span id="character-count">0 characters</span></footer></section>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

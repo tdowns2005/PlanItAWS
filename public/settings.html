@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fall Cloud | Settings</title><link rel="stylesheet" href="style.css"><script type="module" src="auth.js"></script>
+</head>
+<body data-settings-page="true">
+  <header class="topbar"><div class="brand"><span class="brand-mark">F</span><span>Fall Cloud</span></div><div class="topbar-actions"><a class="button button-ghost" href="/">Home</a></div></header>
+  <main class="settings-shell"><div class="page-heading"><div class="pagetop"><p class="eyebrow">Account preferences</p><h1>Settings</h1><p class="muted">Manage your appearance and account session.</p></div></div>
+    <section class="settings-card"><div><p class="eyebrow">Appearance</p><h2>Theme</h2><p class="muted">Choose how Fall Cloud looks on this device.</p></div><div id="theme-control" class="settings-control"></div></section>
+    <section class="settings-card"><div><p class="eyebrow">Account</p><h2>Sign out</h2><p class="muted">End your current Fall Cloud session on this device.</p></div><button id="signout-button" class="button button-ghost" type="button">Sign out</button></section>
+    <section class="settings-card settings-stack"><div><p class="eyebrow">Connections</p><h2>Friends</h2><p class="muted">Connect with people you collaborate with.</p></div><form id="friend-form" class="inline-form"><input name="email" type="email" placeholder="Person's email" required><button class="button button-primary" type="submit">Send request</button></form><p id="friend-message" class="muted" role="status"></p><div id="friend-list" class="community-list"></div></section>
+    <section class="settings-card settings-stack"><div><p class="eyebrow">Groups</p><h2>Organizations</h2><p class="muted">Create groups, invite members, and use groups for organizational projects.</p></div><form id="group-form" class="inline-form"><input name="name" placeholder="Group name" required><input name="description" placeholder="Description"><button class="button button-primary" type="submit">Create group</button></form><p id="group-message" class="muted" role="status"></p><div id="group-list" class="community-list"></div><div id="group-invitations" class="community-list"></div></section>
+    <section class="settings-card settings-stack"><div><p class="eyebrow">Project sharing</p><h2>Share the active project</h2><p class="muted">Share directly with one person or grant access to an entire group.</p></div><form id="share-person-form" class="inline-form"><input name="email" type="email" placeholder="Person's email" required><button class="button button-primary" type="submit">Share with person</button></form><form id="share-group-form" class="inline-form"><select name="groupId" id="share-group-select" required><option value="">Choose a group</option></select><button class="button button-primary" type="submit">Share with group</button></form><p id="sharing-message" class="muted" role="status"></p><div id="sharing-list" class="community-list"></div></section>
+  </main>
+  <script type="module" src="community.js"></script>
+</body>
+</html>

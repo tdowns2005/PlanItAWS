@@ -40,15 +40,13 @@ export function initPipeline() {
   });
 
   const form = document.querySelector('#stage-form');
-  form?.addEventListener('submit', event => {
+  form?.addEventListener('submit', async event => {
     event.preventDefault();
     const data = new FormData(form);
-    state.stages.push({
-      id: createId('stage'),
-      name: data.get('name').trim(),
-      order: state.stages.length + 1
-    });
-    saveState();
+    const activeProject = (await import('../shared/state.js')).activeProject;
+    const response = await fetch(`/api/projects/${activeProject.id}/stages`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name: data.get('name').trim() }) });
+    if (!response.ok) return;
+    state.stages.push(await response.json());
     form.closest('dialog').close();
     form.reset();
   });

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="../style.css">
 
   <script type="module" src="../auth.js?v=2"></script>
-  <script type="module" src="./tasks.js?v=2"></script>
+  <script type="module" src="/app.js"></script>
 </head>
 
 <body data-page="tasks">
@@ -31,7 +31,7 @@
       </nav>
       <div class="sidebar-footer">
         <span class="avatar">EM</span>
-        <div><strong>Team workspace</strong><small>Firestore mode</small></div>
+        <div><strong>Team workspace</strong><small>MySQL workspace</small></div>
       </div>
     </aside>
 
@@ -94,7 +94,7 @@
         </select>
       </label>
 
-      <p id="task-form-message" class="muted" role="status">Connecting to Firestore…</p>
+      <p id="task-form-message" class="muted" role="status">Tasks are stored in MySQL.</p>
 
       <div class="dialog-actions">
         <button type="button" data-close-task class="button button-ghost">Cancel</button>

@@ -81,17 +81,13 @@ export function initCalendar() {
   });
 
   const form = document.querySelector('#event-form');
-  form?.addEventListener('submit', event => {
+  form?.addEventListener('submit', async event => {
     event.preventDefault();
     const data = new FormData(form);
-    state.events.push({
-      id: createId('event'),
-      title: data.get('title').trim(),
-      date: data.get('date'),
-      time: data.get('time'),
-      owner: data.get('owner').trim() || 'Team'
-    });
-    saveState();
+    const eventData = { title: data.get('title').trim(), date: data.get('date'), time: data.get('time'), owner: data.get('owner').trim() || 'Team' };
+    const response = await fetch(`/api/projects/${(await import('../shared/state.js')).activeProject.id}/events`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(eventData) });
+    if (!response.ok) return;
+    state.events.push({ ...eventData, id: (await response.json()).id });
     form.closest('dialog').close();
     form.reset();
   });

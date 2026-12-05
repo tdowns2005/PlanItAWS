@@ -1,95 +1,74 @@
+import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
+import session from 'express-session';
+import MySQLStoreFactory from 'express-mysql-session';
+import mysql from 'mysql2/promise';
+import bcrypt from 'bcryptjs';
+import multer from 'multer';
 import { createServer } from 'node:http';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync
-} from 'node:fs';
+import { mkdirSync } from 'node:fs';
+import { unlink } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { Server } from 'socket.io';
 
-const projectRoot = dirname(fileURLToPath(import.meta.url));
+const root = dirname(fileURLToPath(import.meta.url));
+const pool = mysql.createPool({ host: process.env.MYSQL_HOST || '127.0.0.1', port: Number(process.env.MYSQL_PORT || 3306), user: process.env.MYSQL_USER || 'fall_cloud_app', password: process.env.MYSQL_PASSWORD || '', database: process.env.MYSQL_DATABASE || 'fall_cloud', waitForConnections: true, connectionLimit: 10 });
+const uploadDir = resolve(root, process.env.UPLOAD_DIR || './uploads');
+mkdirSync(uploadDir, { recursive: true });
+const upload = multer({ dest: uploadDir, limits: { fileSize: 25 * 1024 * 1024 } });
 
-function readBoard(dataFile) {
-  try {
-    const saved = JSON.parse(readFileSync(dataFile, 'utf8'));
-    if (typeof saved.content === 'string' && saved.initialized === true) {
-      return { content: saved.content, initialized: true };
-    }
-  } catch {
-    // Start with an empty board if the data file does not exist or is invalid.
-  }
-  return { content: '', initialized: false };
+function auth(req, res, next) { if (!req.session.user) return res.status(401).json({ error: 'Sign in required' }); next(); }
+async function projectAccess(req, res, next) {
+  const projectId = Number(req.params.projectId || req.body?.projectId || req.query.projectId);
+  if (!projectId) return res.status(400).json({ error: 'projectId is required' });
+  const [rows] = await pool.query("SELECT p.id,p.name,p.description,p.project_type AS projectType,COALESCE(pm.role,'member') AS role FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=? LEFT JOIN project_groups pg ON pg.project_id=p.id LEFT JOIN group_members gm ON gm.group_id=pg.group_id AND gm.user_id=? WHERE p.id=? AND (pm.user_id IS NOT NULL OR gm.user_id IS NOT NULL) LIMIT 1", [req.session.user.id, req.session.user.id, projectId]);
+  if (!rows[0]) return res.status(403).json({ error: 'You are not a member of this project' });
+  req.project = rows[0]; next();
 }
 
-export function createPlannerServer({
-  dataFile = resolve(projectRoot, '.data/whiteboard.json'),
-  staticRoot = projectRoot
-} = {}) {
-  const app = express();
-  const httpServer = createServer(app);
-  const io = new Server(httpServer, { cors: { origin: '*' } });
-  let board = readBoard(dataFile);
+export function createPlannerServer({ staticRoot = resolve(root, 'public') } = {}) {
+  const app = express(); const httpServer = createServer(app); const io = new Server(httpServer);
+  const MySQLStore = MySQLStoreFactory(session); const sessionStore = new MySQLStore({}, pool);
+  app.use(cors({ origin: true, credentials: true })); app.use(express.json({ limit: '2mb' }));
+  app.use(session({ secret: process.env.SESSION_SECRET || 'development-only-secret', resave: false, saveUninitialized: false, store: sessionStore, cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 1000 * 60 * 60 * 24 * 7 } }));
 
-  app.use(cors());
-  app.use(express.json({ limit: '1mb' }));
+  app.get('/api/health', async (_req, res) => { try { await pool.query('SELECT 1'); res.json({ ok: true, database: 'mysql' }); } catch { res.status(503).json({ ok: false }); } });
+  app.post('/api/auth/register', async (req, res) => { const { name, email, password } = req.body || {}; if (!name || !email || !password || password.length < 8) return res.status(400).json({ error: 'Name, email, and an 8-character password are required' }); try { const hash = await bcrypt.hash(password, 12); const [result] = await pool.query('INSERT INTO users (name,email,password_hash) VALUES (?,?,?)', [name.trim(), email.trim().toLowerCase(), hash]); req.session.user = { id: result.insertId, name: name.trim(), email: email.trim().toLowerCase() }; res.status(201).json({ user: req.session.user }); } catch (e) { res.status(e.code === 'ER_DUP_ENTRY' ? 409 : 500).json({ error: e.code === 'ER_DUP_ENTRY' ? 'Email is already registered' : 'Could not create account' }); } });
+  app.post('/api/auth/login', async (req, res) => { const { email, password } = req.body || {}; const [rows] = await pool.query('SELECT id,name,email,password_hash FROM users WHERE email=?', [String(email || '').toLowerCase()]); if (!rows[0] || !(await bcrypt.compare(password || '', rows[0].password_hash))) return res.status(401).json({ error: 'Invalid email or password' }); const { password_hash, ...user } = rows[0]; req.session.user = user; res.json({ user }); });
+  app.post('/api/auth/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
+  app.get('/api/auth/me', (req, res) => req.session.user ? res.json({ user: req.session.user }) : res.status(401).json({ error: 'Sign in required' }));
 
-  function saveBoard(content, initializeOnly = false, sourceSocket = null) {
-    if (initializeOnly && board.initialized) return board;
+  app.get('/api/people/search', auth, async (req, res) => { const query = `%${String(req.query.q || '').trim().toLowerCase()}%`; if (query.length < 3) return res.json([]); const [rows] = await pool.query('SELECT id,name,email FROM users WHERE id<>? AND (LOWER(name) LIKE ? OR email LIKE ?) ORDER BY name LIMIT 20', [req.session.user.id, query, query]); res.json(rows); });
+  app.get('/api/friends', auth, async (req, res) => { const [rows] = await pool.query("SELECT f.id,f.status,u.id AS userId,u.name,u.email,CASE WHEN f.requester_id=? THEN 'outgoing' ELSE 'incoming' END AS direction FROM friendships f JOIN users u ON u.id=CASE WHEN f.requester_id=? THEN f.addressee_id ELSE f.requester_id END WHERE f.requester_id=? OR f.addressee_id=? ORDER BY f.created_at DESC", [req.session.user.id, req.session.user.id, req.session.user.id, req.session.user.id]); res.json(rows); });
+  app.post('/api/friends', auth, async (req, res) => { const [users] = await pool.query('SELECT id FROM users WHERE email=? AND id<>?', [String(req.body?.email || '').toLowerCase(), req.session.user.id]); if (!users[0]) return res.status(404).json({ error: 'No account found for that email' }); await pool.query('INSERT INTO friendships (requester_id,addressee_id) VALUES (?,?) ON DUPLICATE KEY UPDATE status=IF(status="declined","pending",status)', [req.session.user.id, users[0].id]); res.status(201).json({ ok: true }); });
+  app.post('/api/friends/:friendshipId/accept', auth, async (req, res) => { const [result] = await pool.query("UPDATE friendships SET status='accepted' WHERE id=? AND addressee_id=? AND status='pending'", [req.params.friendshipId, req.session.user.id]); if (!result.affectedRows) return res.status(404).json({ error: 'Friend request not found' }); res.json({ ok: true }); });
+  app.get('/api/groups', auth, async (req, res) => { const [rows] = await pool.query("SELECT DISTINCT g.id,g.name,g.description,gm.role,COUNT(gm2.user_id) AS memberCount FROM user_groups g JOIN group_members gm ON gm.group_id=g.id AND gm.user_id=? LEFT JOIN group_members gm2 ON gm2.group_id=g.id GROUP BY g.id,g.name,g.description,gm.role ORDER BY g.name", [req.session.user.id]); res.json(rows); });
+  app.post('/api/groups', auth, async (req, res) => { const name = String(req.body?.name || '').trim(); if (!name) return res.status(400).json({ error: 'Group name is required' }); const connection = await pool.getConnection(); try { await connection.beginTransaction(); const [r] = await connection.query('INSERT INTO user_groups (name,description,owner_id) VALUES (?,?,?)', [name, req.body.description || '', req.session.user.id]); await connection.query("INSERT INTO group_members (group_id,user_id,role) VALUES (?,?, 'owner')", [r.insertId, req.session.user.id]); await connection.commit(); res.status(201).json({ id:r.insertId,name,description:req.body.description || '',role:'owner',memberCount:1 }); } catch { await connection.rollback(); res.status(500).json({ error:'Could not create group' }); } finally { connection.release(); } });
+  app.post('/api/groups/:groupId/invites', auth, async (req, res) => { const [owners] = await pool.query('SELECT id FROM group_members WHERE group_id=? AND user_id=? AND role="owner"', [req.params.groupId, req.session.user.id]); if (!owners[0]) return res.status(403).json({ error:'Only group owners can invite members' }); const [users] = await pool.query('SELECT id FROM users WHERE email=?', [String(req.body?.email || '').toLowerCase()]); if (!users[0]) return res.status(404).json({ error:'No account found for that email' }); await pool.query('INSERT INTO group_invitations (group_id,inviter_id,invitee_id) VALUES (?,?,?)', [req.params.groupId, req.session.user.id, users[0].id]); res.status(201).json({ ok:true }); });
+  app.get('/api/group-invitations', auth, async (req, res) => { const [rows] = await pool.query("SELECT gi.id,gi.status,g.name AS groupName,u.name AS inviterName,u.email AS inviterEmail FROM group_invitations gi JOIN user_groups g ON g.id=gi.group_id JOIN users u ON u.id=gi.inviter_id WHERE gi.invitee_id=? AND gi.status='pending' ORDER BY gi.created_at DESC", [req.session.user.id]); res.json(rows); });
+  app.post('/api/group-invitations/:invitationId/accept', auth, async (req, res) => { const connection = await pool.getConnection(); try { await connection.beginTransaction(); const [rows] = await connection.query("SELECT group_id FROM group_invitations WHERE id=? AND invitee_id=? AND status='pending'", [req.params.invitationId, req.session.user.id]); if (!rows[0]) { await connection.rollback(); return res.status(404).json({ error:'Invitation not found' }); } await connection.query("UPDATE group_invitations SET status='accepted' WHERE id=?", [req.params.invitationId]); await connection.query("INSERT IGNORE INTO group_members (group_id,user_id,role) VALUES (?,?,'member')", [rows[0].group_id, req.session.user.id]); await connection.commit(); res.json({ ok:true }); } catch { await connection.rollback(); res.status(500).json({ error:'Could not accept invitation' }); } finally { connection.release(); } });
 
-    board = { content, initialized: true };
-    mkdirSync(dirname(dataFile), { recursive: true });
-    const temporaryFile = `${dataFile}.tmp`;
-    writeFileSync(temporaryFile, JSON.stringify(board), 'utf8');
-    renameSync(temporaryFile, dataFile);
-    if (sourceSocket) {
-      sourceSocket.broadcast.emit('whiteboardUpdate', board.content);
-    } else {
-      io.emit('whiteboardUpdate', board.content);
-    }
-    return board;
-  }
+  app.get('/api/projects', auth, async (req, res) => { const [rows] = await pool.query("SELECT DISTINCT p.id,p.name,p.description,p.project_type AS projectType,COALESCE(pm.role,'member') AS role FROM projects p LEFT JOIN project_members pm ON pm.project_id=p.id AND pm.user_id=? LEFT JOIN project_groups pg ON pg.project_id=p.id LEFT JOIN group_members gm ON gm.group_id=pg.group_id AND gm.user_id=? WHERE pm.user_id IS NOT NULL OR gm.user_id IS NOT NULL ORDER BY p.id", [req.session.user.id, req.session.user.id]); res.json(rows); });
+  app.post('/api/projects', auth, async (req, res) => { const name = String(req.body?.name || '').trim(); const projectType = ['private','organizational','shared'].includes(req.body?.projectType) ? req.body.projectType : 'private'; if (!name) return res.status(400).json({ error: 'Project name is required' }); const connection = await pool.getConnection(); try { await connection.beginTransaction(); const [r] = await connection.query('INSERT INTO projects (name,description,project_type,owner_id) VALUES (?,?,?,?)', [name, req.body.description || '', projectType, req.session.user.id]); await connection.query('INSERT INTO project_members (project_id,user_id,role) VALUES (?,?,?)', [r.insertId, req.session.user.id, 'owner']); await connection.query('INSERT INTO project_content (project_id,whiteboard,stages) VALUES (?,?,?)', [r.insertId, '', JSON.stringify([{ id: 'idea', name: 'Idea', order: 1 }, { id: 'planning', name: 'Planning', order: 2 }, { id: 'building', name: 'Building', order: 3 }, { id: 'review', name: 'Review', order: 4 }, { id: 'launched', name: 'Launched', order: 5 }])]); await connection.commit(); res.status(201).json({ id: r.insertId, name, description: req.body.description || '', projectType, role: 'owner' }); } catch (e) { await connection.rollback(); res.status(500).json({ error: 'Could not create project' }); } finally { connection.release(); } });
+  app.post('/api/projects/:projectId/members', auth, projectAccess, async (req, res) => { if (req.project.role !== 'owner') return res.status(403).json({ error: 'Only owners can share this project' }); const [users] = await pool.query('SELECT id FROM users WHERE email=?', [String(req.body?.email || '').toLowerCase()]); if (!users[0]) return res.status(404).json({ error: 'No account found for that email' }); await pool.query('INSERT IGNORE INTO project_members (project_id,user_id,role) VALUES (?,?,?)', [req.project.id, users[0].id, 'member']); await pool.query("UPDATE projects SET project_type='shared' WHERE id=?", [req.project.id]); res.json({ ok: true, projectType: 'shared' }); });
+  app.post('/api/projects/:projectId/groups', auth, projectAccess, async (req, res) => { if (req.project.role !== 'owner') return res.status(403).json({ error: 'Only owners can share this project' }); const groupId = Number(req.body?.groupId); const [groups] = await pool.query('SELECT id FROM user_groups WHERE id=? AND owner_id=?', [groupId, req.session.user.id]); if (!groups[0]) return res.status(404).json({ error: 'Group not found or not owned by you' }); await pool.query('INSERT IGNORE INTO project_groups (project_id,group_id,added_by) VALUES (?,?,?)', [req.project.id, groupId, req.session.user.id]); await pool.query("UPDATE projects SET project_type='organizational' WHERE id=?", [req.project.id]); res.json({ ok: true, projectType: 'organizational' }); });
+  app.get('/api/projects/:projectId/sharing', auth, projectAccess, async (req, res) => { const [members] = await pool.query('SELECT u.id,u.name,u.email,pm.role FROM project_members pm JOIN users u ON u.id=pm.user_id WHERE pm.project_id=?', [req.project.id]); const [groups] = await pool.query('SELECT g.id,g.name,g.description FROM project_groups pg JOIN user_groups g ON g.id=pg.group_id WHERE pg.project_id=?', [req.project.id]); res.json({ project: req.project, members, groups }); });
 
-  app.get('/whiteboard', (_request, response) => {
-    response.json(board);
-  });
-
-  app.put('/whiteboard', (request, response) => {
-    const { content, initializeOnly = false } = request.body || {};
-    if (typeof content !== 'string') {
-      response.status(400).json({ error: 'content must be a string' });
-      return;
-    }
-    const current = saveBoard(content, initializeOnly === true);
-    response.json({ success: true, ...current });
-  });
-
-  io.on('connection', socket => {
-    socket.emit('whiteboardUpdate', board.content);
-    socket.on('whiteboardUpdate', content => {
-      if (typeof content === 'string') saveBoard(content, false, socket);
-    });
-  });
-
-  if (staticRoot && existsSync(staticRoot)) {
-    app.use(express.static(staticRoot));
-  }
-
-  return { app, httpServer, io };
+  app.get('/api/projects/:projectId/state', auth, projectAccess, async (req, res) => { const [tasks] = await pool.query('SELECT id,title,description,assignee,due_date AS dueDate,status,stage_id AS stageId FROM tasks WHERE project_id=? ORDER BY created_at DESC', [req.project.id]); const [events] = await pool.query('SELECT id,title,event_date AS date,event_time AS time,owner FROM events WHERE project_id=? ORDER BY event_date,event_time', [req.project.id]); const [files] = await pool.query('SELECT id,original_name AS name,size_bytes AS size,mime_type AS mimeType,created_at AS addedAt FROM files WHERE project_id=? ORDER BY created_at DESC', [req.project.id]); const [content] = await pool.query('SELECT whiteboard,stages FROM project_content WHERE project_id=?', [req.project.id]); const stages = content[0]?.stages ? (typeof content[0].stages === 'string' ? JSON.parse(content[0].stages) : content[0].stages) : []; res.json({ tasks, events, files, whiteboard: content[0]?.whiteboard || '', stages }); });
+  app.post('/api/projects/:projectId/tasks', auth, projectAccess, async (req, res) => { const { title, description, assignee, dueDate, status = 'TO-DO', stageId = 'TO-DO' } = req.body || {}; if (!title) return res.status(400).json({ error: 'Title is required' }); const [r] = await pool.query('INSERT INTO tasks (project_id,title,description,assignee,due_date,status,stage_id,created_by) VALUES (?,?,?,?,?,?,?,?)', [req.project.id,title,description || '',assignee || 'Unassigned',dueDate || null,status,stageId,req.session.user.id]); res.status(201).json({ id: r.insertId }); });
+  app.patch('/api/projects/:projectId/tasks/:taskId', auth, projectAccess, async (req, res) => { const fields = []; const values = []; for (const [key, column] of Object.entries({ title: 'title', description: 'description', assignee: 'assignee', dueDate: 'due_date', status: 'status', stageId: 'stage_id' })) if (req.body[key] !== undefined) { fields.push(`${column}=?`); values.push(req.body[key]); } if (!fields.length) return res.status(400).json({ error: 'No changes supplied' }); values.push(req.params.taskId, req.project.id); await pool.query(`UPDATE tasks SET ${fields.join(',')} WHERE id=? AND project_id=?`, values); res.json({ ok: true }); });
+  app.post('/api/projects/:projectId/events', auth, projectAccess, async (req, res) => { const { title, date, time, owner } = req.body || {}; if (!title || !date) return res.status(400).json({ error: 'Title and date are required' }); const [r] = await pool.query('INSERT INTO events (project_id,title,event_date,event_time,owner,created_by) VALUES (?,?,?,?,?,?)', [req.project.id,title,date,time || null,owner || 'Team',req.session.user.id]); res.status(201).json({ id: r.insertId }); });
+  app.post('/api/projects/:projectId/stages', auth, projectAccess, async (req, res) => { const name = String(req.body?.name || '').trim(); if (!name) return res.status(400).json({ error: 'Stage name is required' }); const [rows] = await pool.query('SELECT stages FROM project_content WHERE project_id=?', [req.project.id]); const stages = rows[0]?.stages ? (typeof rows[0].stages === 'string' ? JSON.parse(rows[0].stages) : rows[0].stages) : []; const stage = { id: `stage-${Date.now()}`, name, order: stages.length + 1 }; stages.push(stage); await pool.query('UPDATE project_content SET stages=? WHERE project_id=?', [JSON.stringify(stages), req.project.id]); res.status(201).json(stage); });
+  app.put('/api/projects/:projectId/whiteboard', auth, projectAccess, async (req, res) => { await pool.query('UPDATE project_content SET whiteboard=? WHERE project_id=?', [String(req.body?.content || ''), req.project.id]); io.to(`project:${req.project.id}`).emit('whiteboardUpdate', String(req.body?.content || '')); res.json({ ok: true }); });
+  app.post('/api/projects/:projectId/files', auth, projectAccess, upload.single('file'), async (req, res) => { if (!req.file) return res.status(400).json({ error: 'File is required' }); const [r] = await pool.query('INSERT INTO files (project_id,original_name,stored_name,mime_type,size_bytes,uploaded_by) VALUES (?,?,?,?,?,?)', [req.project.id,req.file.originalname,req.file.filename,req.file.mimetype,req.file.size,req.session.user.id]); res.status(201).json({ id: r.insertId, name: req.file.originalname }); });
+  app.get('/api/projects/:projectId/files/:fileId', auth, projectAccess, async (req, res) => { const [rows] = await pool.query('SELECT stored_name,original_name,mime_type FROM files WHERE id=? AND project_id=?', [req.params.fileId, req.project.id]); const file = rows[0]; if (!file) return res.status(404).json({ error: 'File not found' }); const disposition = req.query.download === '1' || !/^image\/(png|jpeg|gif|webp|svg\+xml)$|^application\/pdf$/.test(file.mime_type || '') ? 'attachment' : 'inline'; res.setHeader('Content-Disposition', `${disposition}; filename="${encodeURIComponent(file.original_name)}"`); res.type(file.mime_type || 'application/octet-stream'); res.sendFile(resolve(uploadDir, file.stored_name)); });
+  app.delete('/api/projects/:projectId/files/:fileId', auth, projectAccess, async (req, res) => { const [rows] = await pool.query('SELECT stored_name FROM files WHERE id=? AND project_id=?', [req.params.fileId, req.project.id]); if (rows[0]) { await pool.query('DELETE FROM files WHERE id=? AND project_id=?', [req.params.fileId, req.project.id]); await unlink(resolve(uploadDir, rows[0].stored_name)).catch(() => {}); } res.json({ ok: true }); });
+  io.on('connection', socket => { socket.on('joinProject', id => socket.join(`project:${Number(id)}`)); socket.on('whiteboardUpdate', async ({ projectId, content }) => { if (typeof content === 'string') { await pool.query('UPDATE project_content SET whiteboard=? WHERE project_id=?', [content, Number(projectId)]); socket.to(`project:${Number(projectId)}`).emit('whiteboardUpdate', content); } }); });
+  if (staticRoot) { app.get('/whiteboard/', (_req, res) => res.sendFile(resolve(staticRoot, 'whiteboard', 'whiteboard.html'))); app.use(express.static(staticRoot)); }
+  return { app, httpServer, io, pool };
 }
-
-export function startServer(port = Number(process.env.PORT) || 8080) {
-  const server = createPlannerServer();
-  server.httpServer.listen(port, () => {
-    console.log(`Fall Cloud is available at http://localhost:${port}`);
-  });
-  return server;
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  startServer();
-}
+export function startServer(port = Number(process.env.PORT) || 8080) { const server = createPlannerServer(); server.httpServer.listen(port, () => console.log(`Fall Cloud is available at http://localhost:${port}`)); return server; }
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) startServer();
