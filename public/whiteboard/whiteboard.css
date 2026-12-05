@@ -62,3 +62,12 @@ body.focus-mode .topbar, body.focus-mode .whiteboard-heading { display:none; }
 body.focus-mode .whiteboard-shell { width:min(980px,100%); padding-top:24px; }
 body.focus-mode #whiteboard { min-height:calc(100vh - 110px); }
 @media (max-width:700px) { .topbar { padding:0 16px; } .whiteboard-shell { padding:28px 14px 35px; } .whiteboard-heading { align-items:flex-start; flex-direction:column; } .whiteboard-heading h1 { font-size:28px; } .board-toolbar { flex-wrap:wrap; } .board-hint { width:100%; margin:0 0 2px; } #whiteboard { min-height:calc(100vh - 330px); padding:22px 18px; font-size:16px; } }
+.toolbar-group { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.board-toolbar { align-items:flex-start; flex-wrap:wrap; }
+.board-toolbar .board-hint { flex:1 0 100%; margin-left:0; }
+.board-footer { align-items:center; gap:14px; flex-wrap:wrap; }
+.board-footer span:not(:first-child) { white-space:nowrap; }
+body.theme-dark .board-toolbar { background:#202b43; }
+body.theme-dark .board-toolbar button { color:#d8def0; }
+body.theme-dark .board-toolbar button:hover { color:#fff; background:#2b3855; border-color:#465273; }
+body.theme-dark #whiteboard { background:#1b2438; }
