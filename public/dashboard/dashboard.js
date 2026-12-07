@@ -1,9 +1,10 @@
-import { state } from '../shared/state.js';
+import { activeProject, state } from '../shared/state.js';
 import {
   dateLabel,
   empty,
   eventRow,
   eventSort,
+  escapeHtml,
   openTasks,
   pipelineProgress,
   taskRow
@@ -78,5 +79,16 @@ export function renderDashboard() {
 
 export function initDashboard() {
   renderDashboard();
+  const editButton = document.querySelector('#edit-project-button');
+  editButton?.addEventListener('click', () => {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = `<form method="dialog" class="project-edit-form"><div class="dialog-heading"><h2>Manage project</h2><button value="cancel" class="icon-button" aria-label="Close">×</button></div><label>Project name<input name="name" required maxlength="160" value="${escapeHtml(activeProject.name)}"></label><label>Description<textarea name="description" rows="3">${escapeHtml(activeProject.description || '')}</textarea></label><p class="muted" data-project-message role="status"></p><div class="dialog-actions"><button class="button button-danger" type="button" data-delete-project>Delete project</button><span></span><button value="cancel" class="button button-ghost">Cancel</button><button value="default" class="button button-primary">Save changes</button></div></form>`;
+    document.body.append(dialog);
+    const form = dialog.querySelector('form');
+    form.addEventListener('submit', async event => { event.preventDefault(); const response = await fetch(`/api/projects/${activeProject.id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.fromEntries(new FormData(form))) }); if (!response.ok) { form.querySelector('[data-project-message]').textContent = 'Could not save project.'; return; } dialog.close(); window.location.reload(); });
+    dialog.querySelector('[data-delete-project]').addEventListener('click', async () => { if (!confirm(`Delete ${activeProject.name}? This cannot be undone.`)) return; const response = await fetch(`/api/projects/${activeProject.id}`, { method:'DELETE' }); if (!response.ok) { form.querySelector('[data-project-message]').textContent = 'Could not delete project.'; return; } const data = await response.json(); if (data.nextProjectId) localStorage.setItem('fall-cloud-project', data.nextProjectId); else localStorage.removeItem('fall-cloud-project'); window.location.href = '/'; });
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.showModal();
+  });
   window.addEventListener('planner:statechange', renderDashboard);
 }

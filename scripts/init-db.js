@@ -6,4 +6,9 @@ const schema = await readFile(new URL('../schema.sql', import.meta.url), 'utf8')
 await connection.query(schema);
 const [columns] = await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='projects' AND COLUMN_NAME='project_type'");
 if (!columns.length) await connection.query("ALTER TABLE projects ADD COLUMN project_type ENUM('private','organizational','shared') NOT NULL DEFAULT 'private' AFTER description");
+const [userColumns] = await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users'");
+const existingUserColumns = new Set(userColumns.map(column => column.COLUMN_NAME));
+if (!existingUserColumns.has('contact_info')) await connection.query("ALTER TABLE users ADD COLUMN contact_info TEXT NULL AFTER password_hash");
+if (!existingUserColumns.has('location')) await connection.query("ALTER TABLE users ADD COLUMN location VARCHAR(160) NULL AFTER contact_info");
+if (!existingUserColumns.has('linkedin_url')) await connection.query("ALTER TABLE users ADD COLUMN linkedin_url VARCHAR(255) NULL AFTER location");
 await connection.end(); console.log('PlanIt MySQL schema is ready.');

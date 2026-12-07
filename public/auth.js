@@ -14,7 +14,7 @@ function applyTheme() {
 }
 
 function setupThemeToggle() {
-  const target = document.querySelector('#theme-control') || ((document.body.dataset.settingsPage || document.body.dataset.homePage) ? document.querySelector('.topbar-actions') : null);
+  const target = document.querySelector('#theme-control') || ((document.body.dataset.settingsPage || document.body.dataset.homePage || document.body.dataset.friendsPage) ? document.querySelector('.topbar-actions') : null);
   if (!target || document.querySelector('#theme-toggle')) return;
   const button = document.createElement('button'); button.id = 'theme-toggle'; button.className = 'button button-ghost theme-toggle'; button.type = 'button';
   button.addEventListener('click', () => { const next = document.body.classList.contains('theme-dark') ? 'light' : 'dark'; localStorage.setItem('fall-cloud-theme', next); applyTheme(); });
@@ -24,6 +24,11 @@ function setupSettingsLink() {
   const nav = document.querySelector('.nav');
   if (nav && !document.querySelector('#settings-link')) { const link = document.createElement('a'); link.id = 'settings-link'; link.className = 'nav-link'; link.href = '/settings.html'; link.textContent = '⚙ Settings'; nav.append(link); }
   if (!nav && !document.body.dataset.homePage && !document.body.dataset.settingsPage) { const actions = document.querySelector('.topbar-actions'); if (actions && !document.querySelector('#settings-link')) { const link = document.createElement('a'); link.id = 'settings-link'; link.className = 'button button-ghost'; link.href = '/settings.html'; link.textContent = 'Settings'; actions.prepend(link); } }
+}
+function setupFriendsLink() {
+  const nav = document.querySelector('.nav');
+  if (nav && !document.querySelector('#friends-link')) { const link = document.createElement('a'); link.id = 'friends-link'; link.className = 'nav-link'; link.href = '/friends.html'; link.textContent = '♧ Friends'; nav.append(link); }
+  if (!nav && (document.body.dataset.settingsPage || document.body.dataset.homePage)) { const actions = document.querySelector('.topbar-actions'); if (actions && !document.querySelector('#friends-link')) { const link = document.createElement('a'); link.id = 'friends-link'; link.className = 'button button-ghost'; link.href = '/friends.html'; link.textContent = 'Friends'; actions.prepend(link); } }
 }
 function setupSignOut() {
   let button = document.querySelector('#signout-button');
@@ -43,7 +48,7 @@ function updateProfile(user) {
 
   const actions = document.querySelector(".topbar-actions");
   applyTheme();
-  setupThemeToggle(); setupSettingsLink(); setupSignOut();
+  setupThemeToggle(); setupSettingsLink(); setupFriendsLink(); setupSignOut();
 }
 
 async function setupProjects() {

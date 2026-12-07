@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlanIt | Friends</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="auth.js"></script>
+</head>
+<body data-friends-page="true">
+  <header class="topbar"><div class="brand"><span class="brand-mark">P</span><span>PlanIt</span></div><div class="topbar-actions"><a class="button button-ghost" href="/">Home</a><a class="button button-ghost" href="/settings.html">Account settings</a></div></header>
+  <main class="settings-shell friends-shell">
+    <div class="page-heading"><div class="pagetop"><p class="eyebrow">People and organizations</p><h1>Friends</h1><p class="muted">Connect with people, organize groups, and manage project access.</p></div></div>
+    <section class="settings-card settings-stack"><div><p class="eyebrow">Connections</p><h2>People</h2><p class="muted">Send requests by email and view optional profile information for accepted friends.</p></div><form id="friend-form" class="inline-form"><input name="email" type="email" placeholder="Person's email" required><button class="button button-primary" type="submit">Send request</button></form><p id="friend-message" class="muted" role="status"></p><div id="friend-list" class="community-list"></div></section>
+    <section class="settings-card settings-stack"><div><p class="eyebrow">Organizations</p><h2>Groups</h2><p class="muted">Create groups, invite members, and use them for organizational projects.</p></div><form id="group-form" class="inline-form"><input name="name" placeholder="Group name" required><input name="description" placeholder="Description"><button class="button button-primary" type="submit">Create group</button></form><p id="group-message" class="muted" role="status"></p><div id="group-list" class="community-list"></div><div id="group-invitations" class="community-list"></div></section>
+    <section id="project-sharing" class="settings-card settings-stack"><div><p class="eyebrow">Project sharing</p><h2>Share the active project</h2><p class="muted">Share directly with one person or grant access to an entire group.</p></div><form id="share-person-form" class="inline-form"><input name="email" type="email" placeholder="Person's email" required><button class="button button-primary" type="submit">Share with person</button></form><form id="share-group-form" class="inline-form"><select name="groupId" id="share-group-select" required><option value="">Choose a group</option></select><button class="button button-primary" type="submit">Share with group</button></form><p id="sharing-message" class="muted" role="status"></p><div id="sharing-list" class="community-list"></div></section>
+  </main>
+  <script type="module" src="community.js"></script>
+</body>
+</html>

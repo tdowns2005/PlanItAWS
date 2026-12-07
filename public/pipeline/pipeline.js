@@ -1,56 +1,82 @@
-import { createId, saveState, state } from '../shared/state.js';
 import { escapeHtml, pipelineProgress } from '../shared/helpers.js';
+import { activeProject, state } from '../shared/state.js';
 
-function renderPipeline() {
-  const percent = pipelineProgress();
-  const label = document.querySelector('#pipeline-percent');
-  if (label) label.textContent = `${percent}%`;
-  const bar = document.querySelector('#pipeline-bar');
-  if (bar) bar.style.width = `${percent}%`;
+const stagesEl = document.querySelector('#pipeline-stages');
+const dialog = document.querySelector('#stage-dialog');
+const form = document.querySelector('#stage-form');
+const prerequisites = document.querySelector('#stage-prerequisites');
 
-  const stages = document.querySelector('#pipeline-stages');
-  if (stages) {
-    stages.innerHTML = state.stages.map((stage, index) => {
-      const tasks = state.tasks.filter(task => task.stageId === stage.id);
-      const done = tasks.length > 0 && tasks.every(task => task.status === 'COMPLETE');
-      const current = tasks.some(task => task.status === 'IN-PROGRESS') ||
-        (!tasks.length && index === 0);
-      return `
-        <article class="stage-card ${done ? 'done' : ''} ${current ? 'current' : ''}">
-          <div class="stage-marker">
-            <i>${done ? '✓' : index + 1}</i>
-            <span>Stage ${index + 1}</span>
-          </div>
-          <h3>${escapeHtml(stage.name)}</h3>
-          <small>${tasks.length} task${tasks.length === 1 ? '' : 's'}</small>
-        </article>
-      `;
-    }).join('');
+function stageStatus(stage) {
+  if (stage.blocked) return { className: 'blocked', icon: '🔒', label: 'Blocked' };
+  if (stage.isComplete) return { className: 'done', icon: '✓', label: 'Complete' };
+  return { className: 'current', icon: String(stage.order || 1), label: 'In progress' };
+}
+
+function renderProgress() {
+  const progress = pipelineProgress();
+  document.querySelector('#pipeline-percent').textContent = `${progress}%`;
+  document.querySelector('#pipeline-bar').style.width = `${progress}%`;
+}
+
+function render() {
+  renderProgress();
+  if (!state.stages.length) {
+    stagesEl.innerHTML = '<p class="muted">No phases yet. Add the first phase to define the project workflow.</p>';
+    return;
   }
+  stagesEl.innerHTML = state.stages.map(stage => {
+    const status = stageStatus(stage);
+    const names = (stage.prerequisiteIds || [])
+      .map(id => state.stages.find(item => item.id === id)?.name)
+      .filter(Boolean);
+    return `<article class="stage-card ${status.className}">
+      <div class="stage-marker"><i>${status.icon}</i><span>${status.label}</span></div>
+      <h3>${escapeHtml(stage.name)}</h3>
+      <small>${stage.completedTaskCount || 0} of ${stage.taskCount || 0} tasks complete</small>
+      ${names.length ? `<p class="stage-prerequisites">Requires: ${names.map(escapeHtml).join(', ')}</p>` : ''}
+      <div class="stage-actions"><button class="button button-ghost" type="button" data-edit-stage="${escapeHtml(stage.id)}">Edit phase</button></div>
+    </article>`;
+  }).join('');
 }
 
-function showStageDialog() {
-  const dialog = document.querySelector('#stage-dialog');
-  if (dialog && !dialog.open) dialog.showModal();
+function populatePrerequisites(currentId = '') {
+  prerequisites.innerHTML = state.stages
+    .filter(stage => stage.id !== currentId)
+    .map(stage => `<option value="${escapeHtml(stage.id)}">${escapeHtml(stage.name)}</option>`)
+    .join('');
 }
 
-export function initPipeline() {
-  document.addEventListener('click', event => {
-    if (event.target.closest('[data-action="new-stage"]')) showStageDialog();
-  });
-
-  const form = document.querySelector('#stage-form');
-  form?.addEventListener('submit', async event => {
-    event.preventDefault();
-    const data = new FormData(form);
-    const activeProject = (await import('../shared/state.js')).activeProject;
-    const response = await fetch(`/api/projects/${activeProject.id}/stages`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name: data.get('name').trim() }) });
-    if (!response.ok) return;
-    state.stages.push(await response.json());
-    form.closest('dialog').close();
-    form.reset();
-  });
-
-  renderPipeline();
-  window.addEventListener('planner:statechange', renderPipeline);
+function openStageDialog(stage = null) {
+  form.reset();
+  form.dataset.stageId = stage?.id || '';
+  dialog.querySelector('h2').textContent = stage ? 'Edit project phase' : 'Add project phase';
+  form.querySelector('[value="default"]').textContent = stage ? 'Save phase' : 'Add phase';
+  populatePrerequisites(stage?.id || '');
+  form.elements.name.value = stage?.name || '';
+  for (const option of prerequisites.options) option.selected = Boolean(stage?.prerequisiteIds?.includes(option.value));
+  dialog.showModal();
 }
+
+form?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const stageId = form.dataset.stageId;
+  const payload = { name: form.elements.name.value.trim(), prerequisiteIds: [...prerequisites.selectedOptions].map(option => option.value) };
+  const url = stageId ? `/api/projects/${activeProject.id}/stages/${stageId}` : `/api/projects/${activeProject.id}/stages`;
+  const response = await fetch(url, { method: stageId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  const data = await response.json();
+  if (!response.ok) return window.alert(data.error || 'Could not save phase');
+  if (stageId) state.stages = state.stages.map(stage => stage.id === stageId ? { ...stage, ...data } : stage);
+  else state.stages.push(data);
+  dialog.close();
+  render();
+  window.dispatchEvent(new Event('planner:statechange'));
+});
+
+document.querySelector('[data-action="new-stage"]')?.addEventListener('click', () => openStageDialog());
+stagesEl?.addEventListener('click', event => {
+  const button = event.target.closest('[data-edit-stage]');
+  if (button) openStageDialog(state.stages.find(stage => stage.id === button.dataset.editStage));
+});
+window.addEventListener('planner:statechange', render);
+
+export function initPipeline() { render(); }

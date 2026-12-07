@@ -721,6 +721,46 @@ textarea {
   display: block;
 }
 
+.stage-card.blocked {
+  border-color: #d39a35;
+  background: #fff9eb;
+}
+
+.stage-card.done {
+  border-color: #4aa277;
+  background: #f0fbf5;
+}
+
+.stage-card.blocked .stage-marker i {
+  background: #d39a35;
+  color: #fff;
+}
+
+.stage-card.done .stage-marker i {
+  background: #4aa277;
+  color: #fff;
+}
+
+.stage-prerequisites {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+
+.stage-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.stage-actions .button {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+body.theme-dark .stage-card.blocked { background: #382d1b; border-color: #9e7730; }
+body.theme-dark .stage-card.done { background: #1c382d; border-color: #3c8e69; }
+
 /* File upload and board note */
 .drop-zone {
   text-align: center;
@@ -935,3 +975,17 @@ dialog label {
     min-height: 300px;
   }
 }
+.heading-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+.button-danger { color:#a9344e; background:#fff1f3; border-color:#f3c4ce; }
+.button-danger:hover { color:#fff; background:#b9405a; border-color:#b9405a; }
+.profile-form { display:grid; gap:14px; width:100%; max-width:620px; }
+.profile-form label { display:grid; gap:7px; color:var(--muted); font-weight:700; }
+.profile-form .dialog-actions { justify-content:flex-start; }
+.project-card-title { display:flex; align-items:center; gap:8px; }
+.project-type-icon { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--lavender); color:var(--primary); font-style:normal; font-size:14px; }
+.friends-shell { max-width:980px; }
+.friend-profile { display:grid; gap:4px; }
+.friend-profile strong { color:var(--ink); }
+.friend-profile a { color:var(--primary); font-size:12px; }
+body.theme-dark .button-danger { color:#ffb3c0; background:#3b2230; border-color:#744052; }
+body.theme-dark .button-danger:hover { color:#fff; background:#9e3851; border-color:#9e3851; }
